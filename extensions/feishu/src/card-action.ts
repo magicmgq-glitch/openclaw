@@ -1,7 +1,11 @@
 import type { ClawdbotConfig, RuntimeEnv } from "../runtime-api.js";
 import { resolveFeishuRuntimeAccount } from "./accounts.js";
 import { handleFeishuMessage, type FeishuMessageEvent } from "./bot.js";
-import { decodeFeishuCardAction, buildFeishuCardActionTextFallback } from "./card-interaction.js";
+import {
+  decodeFeishuCardAction,
+  buildFeishuCardActionTextFallback,
+  buildSyntheticStructuredCardCommand,
+} from "./card-interaction.js";
 import {
   createApprovalCard,
   FEISHU_APPROVAL_CANCEL_ACTION,
@@ -254,7 +258,10 @@ export async function handleFeishuCardAction(params: {
       }
 
       if (envelope.a === FEISHU_APPROVAL_CONFIRM_ACTION || envelope.k === "quick") {
-        const command = envelope.q?.trim();
+        const command =
+          envelope.a === FEISHU_APPROVAL_CONFIRM_ACTION
+            ? envelope.q?.trim()
+            : buildSyntheticStructuredCardCommand(envelope);
         if (!command) {
           await sendInvalidInteractionNotice({
             cfg,

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  FEISHU_CARD_META_PREFIX,
   buildFeishuCardActionTextFallback,
+  buildSyntheticStructuredCardCommand,
   createFeishuCardInteractionEnvelope,
   decodeFeishuCardAction,
 } from "./card-interaction.js";
@@ -50,6 +52,48 @@ describe("feishu card interaction decoder", () => {
         action: { value: { command: "/new" } },
       }),
     ).toBe("/new");
+  });
+
+  it("builds embedded metadata for synthetic quick commands", () => {
+    const command = buildSyntheticStructuredCardCommand(
+      createFeishuCardInteractionEnvelope({
+        k: "quick",
+        a: "hubspoke.xiaohongshu_review",
+        q: "继续",
+        m: {
+          protocol: "codex_delegate",
+          kind: "codex_delegate_decision",
+          task_id: "task-123",
+          decision_id: "decision-456",
+          action: "continue",
+        },
+      }),
+    );
+
+    expect(command).toBe(
+      `继续\n${FEISHU_CARD_META_PREFIX}${JSON.stringify({
+        protocol: "codex_delegate",
+        kind: "codex_delegate_decision",
+        task_id: "task-123",
+        decision_id: "decision-456",
+        action: "continue",
+      })}`,
+    );
+  });
+
+  it("skips embedded metadata when no supported fields are present", () => {
+    const command = buildSyntheticStructuredCardCommand(
+      createFeishuCardInteractionEnvelope({
+        k: "quick",
+        a: "feishu.quick_actions.help",
+        q: "/help",
+        m: {
+          prompt: "ignored",
+        },
+      }),
+    );
+
+    expect(command).toBe("/help");
   });
 
   it("rejects malformed structured payloads", () => {

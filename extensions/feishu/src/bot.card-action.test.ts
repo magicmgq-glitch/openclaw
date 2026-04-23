@@ -243,6 +243,38 @@ describe("Feishu Card Action Handler", () => {
     );
   });
 
+  it("embeds supported metadata into quick-action fallback commands", async () => {
+    const event = createCardActionEvent({
+      token: "tok5b",
+      actionValue: createFeishuCardInteractionEnvelope({
+        k: "quick",
+        a: "hubspoke.xiaohongshu_review",
+        q: "继续",
+        m: {
+          protocol: "hubspoke",
+          kind: "xiaohongshu_review",
+          decision_id: "decision-1",
+          task_id: "task-1",
+          prompt: "ignored",
+        },
+        c: { u: "u123", h: "chat1", t: "group", e: Date.now() + 60_000 },
+      }),
+    });
+
+    await handleFeishuCardAction({ cfg, event, runtime });
+
+    expect(handleFeishuMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          message: expect.objectContaining({
+            content:
+              '{"text":"继续\\n[[OPENCLAW_CARD_META]]{\\"protocol\\":\\"hubspoke\\",\\"kind\\":\\"xiaohongshu_review\\",\\"task_id\\":\\"task-1\\",\\"decision_id\\":\\"decision-1\\"}"}',
+          }),
+        }),
+      }),
+    );
+  });
+
   it("safely rejects stale structured actions", async () => {
     const event = createCardActionEvent({
       token: "tok6",

@@ -1,4 +1,15 @@
 export const FEISHU_CARD_INTERACTION_VERSION = "ocf1";
+export const FEISHU_CARD_META_PREFIX = "[[OPENCLAW_CARD_META]]";
+export const FEISHU_EMBEDDED_CARD_META_KEYS = [
+  "protocol",
+  "kind",
+  "task_id",
+  "decision_id",
+  "action",
+  "action_token",
+  "card_instance_id",
+  "decision_version",
+] as const;
 
 export type FeishuCardInteractionKind = "button" | "quick" | "meta";
 export type FeishuCardInteractionReason =
@@ -92,6 +103,31 @@ export function buildFeishuCardActionTextFallback(event: FeishuCardActionEventLi
     return JSON.stringify(actionValue);
   }
   return String(actionValue);
+}
+
+export function buildSyntheticStructuredCardCommand(envelope: FeishuCardInteractionEnvelope): string {
+  const command = typeof envelope.q === "string" ? envelope.q.trim() : "";
+  if (!command) {
+    return "";
+  }
+  const metadata = envelope.m && isRecord(envelope.m) ? envelope.m : null;
+  if (!metadata) {
+    return command;
+  }
+
+  const filtered: Record<string, string> = {};
+  for (const key of FEISHU_EMBEDDED_CARD_META_KEYS) {
+    const value = metadata[key];
+    const normalized =
+      typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+    if (normalized) {
+      filtered[key] = normalized;
+    }
+  }
+
+  return Object.keys(filtered).length === 0
+    ? command
+    : `${command}\n${FEISHU_CARD_META_PREFIX}${JSON.stringify(filtered)}`;
 }
 
 export function decodeFeishuCardAction(params: {
