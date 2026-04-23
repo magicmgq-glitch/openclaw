@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRuntimeEnv } from "../../../test/helpers/plugins/runtime-env.js";
 import type { ClawdbotConfig, RuntimeEnv } from "../runtime-api.js";
 import { resetProcessedFeishuCardActionTokensForTests } from "./card-action.js";
-import { createFeishuCardInteractionEnvelope } from "./card-interaction.js";
+import {
+  FEISHU_CARD_META_PREFIX,
+  createFeishuCardInteractionEnvelope,
+} from "./card-interaction.js";
 import { getFeishuLifecycleTestMocks } from "./lifecycle.test-support.js";
 import {
   createFeishuLifecycleConfig,
@@ -63,6 +66,7 @@ function createCardActionEvent(params: {
   command: string;
   chatId?: string;
   chatType?: "group" | "p2p";
+  metadata?: Record<string, string>;
 }) {
   const openId = "ou_user1";
   const chatId = params.chatId ?? "p2p:ou_user1";
@@ -80,6 +84,7 @@ function createCardActionEvent(params: {
         k: "quick",
         a: params.action,
         q: params.command,
+        ...(params.metadata ? { m: params.metadata } : {}),
         c: {
           u: openId,
           h: chatId,
@@ -220,5 +225,44 @@ describe("Feishu card-action lifecycle", () => {
     expect(lastRuntime?.error).toHaveBeenCalledTimes(1);
     expect(dispatchReplyFromConfigMock).toHaveBeenCalledTimes(1);
     expectFeishuReplyDispatcherSentFinalReplyOnce({ createFeishuReplyDispatcherMock });
+  });
+
+  it("preserves embedded card metadata through the monitor callback entrypoint", async () => {
+    const onCardAction = await setupLifecycleMonitor();
+    const event = createCardActionEvent({
+      token: "tok-card-meta",
+      action: "hubspoke.xiaohongshu_review",
+      command: "继续",
+      metadata: {
+        protocol: "hubspoke",
+        kind: "xiaohongshu_review",
+        task_id: "task-42",
+        decision_id: "decision-99",
+      },
+    });
+
+    await onCardAction(event);
+
+    await vi.waitFor(() => {
+      expect(dispatchReplyFromConfigMock).toHaveBeenCalledTimes(1);
+    });
+
+    const dispatchCall = dispatchReplyFromConfigMock.mock.calls[0]?.[0] as {
+      ctx?: {
+        RawBody?: string;
+        CommandBody?: string;
+        MessageSid?: string;
+      };
+    };
+    expect(dispatchCall?.ctx?.MessageSid).toBe("card-action-tok-card-meta");
+    expect(dispatchCall?.ctx?.RawBody).toBe(
+      `继续\n${FEISHU_CARD_META_PREFIX}${JSON.stringify({
+        protocol: "hubspoke",
+        kind: "xiaohongshu_review",
+        task_id: "task-42",
+        decision_id: "decision-99",
+      })}`,
+    );
+    expect(dispatchCall?.ctx?.CommandBody).toBe(dispatchCall?.ctx?.RawBody);
   });
 });
